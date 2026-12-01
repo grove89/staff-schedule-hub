@@ -1043,6 +1043,15 @@ function lsMsg(m,bad=false){
 }
 function lsEl(tag,value,cls){const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e;}
 // Emergency coverage actions are attached only to vacant shifts in manager views.
+function hubCollapseShiftActions(card){
+ const buttons=Array.from(card.children).filter(el=>el.tagName==='BUTTON');
+ if(!buttons.length)return;
+ const toggle=lsEl('button','⋯ Actions','btn secondary small hub-actions-toggle');toggle.type='button';toggle.setAttribute('aria-expanded','false');
+ const panel=lsEl('div',undefined,'hub-actions-panel');panel.hidden=true;
+ for(const button of buttons){panel.append(button);button.addEventListener('click',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');});}
+ toggle.onclick=()=>{const open=panel.hidden;document.querySelectorAll('.hub-actions-panel:not([hidden])').forEach(p=>{p.hidden=true;p.previousElementSibling?.setAttribute('aria-expanded','false');});panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
+ card.append(toggle,panel);
+}
 function hubEmergencyButton(shift){
  if(hubIsTraining(shift))return null;
  if(shift.employee_id!=null || new Date(shift.ends_at).getTime()<=Date.now() || !lsAllowed.includes(Number(shift.home_id)))return null;
@@ -1246,7 +1255,7 @@ function lsRenderManager(){
   for(const shift of records){const card=lsEl('div',undefined,'live-shift'+(hubIsTraining(shift)?' hub-training-green':''));const employee=lsOwnEmployee(shift);card.append(lsEl('div',lsRange(shift)));card.append(lsEl('div',employee?.full_name||'Vacant'));if(hubIsTraining(shift)&&shift.training_notes)card.append(lsEl('div','📍 '+shift.training_notes,'hub-training-note'));
    const edit=lsEl('button','Edit','btn secondary small');edit.type='button';edit.onclick=()=>lsOpenForm(shift);card.append(edit);
    const calloff=hubCallOffButton(shift);if(calloff)card.append(calloff);
-   const emergencyButton=hubEmergencyButton(shift);if(emergencyButton)card.append(emergencyButton);
+   const emergencyButton=hubEmergencyButton(shift);if(emergencyButton)card.append(emergencyButton);hubCollapseShiftActions(card);
    day.append(card);}
   const add=lsEl('button','+ Shift','btn secondary small');add.type='button';add.onclick=()=>lsOpenForm(null,lsDate(date));day.append(add);lsDays.append(day);
  }
@@ -1926,7 +1935,7 @@ function pwvRender(){
     pull.onclick=()=>hubPullOpen(shift,employee);
     card.append(pull);
    }
-   const emergencyButton=hubEmergencyButton(shift);if(emergencyButton)card.append(emergencyButton);
+   const emergencyButton=hubEmergencyButton(shift);if(emergencyButton)card.append(emergencyButton);hubCollapseShiftActions(card);
    list.append(card);
   }
   day.append(list);pwvDays.append(day);
@@ -3704,5 +3713,11 @@ body.god-obsidian #managerTabStrip.menu-open:not([hidden]) {
  html body #liveManagerSchedule #liveScheduleDays .live-shift {display:flex !important; flex-wrap:wrap !important; gap:3px !important; padding:5px !important; margin:4px 0 !important; line-height:1.25 !important;}
  html body #liveManagerSchedule #liveScheduleDays .live-shift > :not(button) {flex:0 0 100%;}
 }
+</style>
+<style id="compactShiftActions2026">
+html body .hub-actions-panel[hidden]{display:none!important}
+html body .hub-actions-panel:not([hidden]){display:grid!important;gap:4px!important;width:100%!important;flex:0 0 100%!important;min-width:0!important}
+html body #pathwaysWeeklyViewer .hub-actions-panel button,html body #liveScheduleDays .hub-actions-panel button{width:100%!important;margin:0!important;padding:6px 4px!important;white-space:normal!important;min-height:30px!important;font-size:12px!important}
+html body #pathwaysWeeklyViewer .hub-actions-toggle,html body #liveScheduleDays .hub-actions-toggle{width:auto!important;min-height:30px!important;padding:4px 8px!important;margin:3px 0 0!important;font-size:12px!important;flex:0 1 auto!important}
 </style>
 </body></html>
