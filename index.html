@@ -760,12 +760,17 @@ function createAccountDraft(event){event.preventDefault();const id=document.getE
 <div class="live-controls"><button class="btn" id="offSend" type="button">Submit time off</button><button class="btn secondary" id="offRefresh" type="button">Refresh time off</button></div><div id="offMine"></div>
 </section>
 </div></section>
-<section hidden="" id="liveEmployeeEditor" style="max-width:1100px;margin:0 auto 30px;padding:0 16px"><div class="card" style="padding:18px"><h3 style="margin:0 0 8px">Manage employees</h3><p class="sub">Changes are saved securely. Login associations are managed separately.</p><p aria-live="polite" class="sub" id="liveEditorStatus" role="status">Checking management access…</p><form id="liveEditorForm"><label for="liveEmployeeSelect">Employee</label><select class="field" id="liveEmployeeSelect" style="width:100%;margin-bottom:12px"><option value="">Add new employee</option></select><label for="liveEmployeeName">Full name</label><input autocomplete="off" class="field" id="liveEmployeeName" maxlength="120" required="" style="width:100%;margin-bottom:12px"/><label for="liveEmployeeRole">Job title</label><select class="field" id="liveEmployeeRole" required="" style="width:100%;margin-bottom:12px"><option value="">Select job title</option><option>Director</option><option>Regional Director</option><option>Program Director</option><option>Program Manager</option><option>Home Supervisor</option><option>Community Living Instructor Lead</option><option>Community Living Instructor</option><option>Cook</option></select><label for="liveEmployeeHome">Home</label><select class="field" id="liveEmployeeHome" required="" style="width:100%;margin-bottom:12px"><option value="">Select home</option><option value="1">Pathways</option><option value="2">Oasis</option><option value="3">Freedom</option><option value="4">Station</option></select><label for="liveEmployeeEmail">Employee email (private to authorized management)</label><input autocomplete="email" class="field" id="liveEmployeeEmail" type="email" maxlength="254" placeholder="employee@example.com" style="width:100%;margin-bottom:12px"/><p class="sub" style="margin:0 0 12px">Save the employee first, then send an invitation. Invitations require secure server setup.</p><button class="btn" id="liveEmployeeSave" type="submit">Save to Supabase</button><button class="btn secondary" id="liveEmployeeInvite" type="button" disabled title="Save an employee with an email first">✉️ Invite employee</button><button class="btn secondary" id="liveEmployeeRefresh" type="button">Refresh records</button><button class="btn secondary" hidden="" id="liveEmployeeDelete" style="border:1px solid #b91c1c;color:#b91c1c" type="button">Delete employee</button></form><p class="sub" style="margin-top:12px">New employees are directory records only. They cannot sign in until an account is created and securely linked separately.</p></div></section>
+<section hidden="" id="liveEmployeeEditor" style="max-width:1100px;margin:0 auto 30px;padding:0 16px"><div class="card" style="padding:18px"><h3 style="margin:0 0 8px">Manage employees</h3><p class="sub">Changes are saved securely. Login associations are managed separately.</p><p aria-live="polite" class="sub" id="liveEditorStatus" role="status">Checking management access…</p><form id="liveEditorForm"><label for="liveEmployeeSelect">Employee</label><select class="field" id="liveEmployeeSelect" style="width:100%;margin-bottom:12px"><option value="">Add new employee</option></select><label for="liveEmployeeName">Full name</label><input autocomplete="off" class="field" id="liveEmployeeName" maxlength="120" required="" style="width:100%;margin-bottom:12px"/><label for="liveEmployeeRole">Job title</label><select class="field" id="liveEmployeeRole" required="" style="width:100%;margin-bottom:12px"><option value="">Select job title</option><option>Director</option><option>Regional Director</option><option>Program Director</option><option>Program Manager</option><option>Home Supervisor</option><option>Community Living Instructor Lead</option><option>Community Living Instructor</option><option>Cook</option></select><label for="liveEmployeeHome">Home</label><select class="field" id="liveEmployeeHome" required="" style="width:100%;margin-bottom:12px"><option value="">Select home</option><option value="1">Pathways</option><option value="2">Oasis</option><option value="3">Freedom</option><option value="4">Station</option></select><label for="liveEmployeeEmail">Employee email (private to authorized management)</label><input autocomplete="email" class="field" id="liveEmployeeEmail" type="email" maxlength="254" placeholder="employee@example.com" style="width:100%;margin-bottom:12px"/><p class="sub" style="margin:0 0 12px">Save the employee and their email first. Then send an invitation or create an activation link.</p><button class="btn" id="liveEmployeeSave" type="submit">Save to Supabase</button><button class="btn secondary" id="liveEmployeeInvite" type="button" disabled title="Save an employee with an email first">✉️ Invite employee</button><button class="btn secondary" id="liveEmployeeActivationLink" type="button" disabled>Generate Activation Link</button><button class="btn secondary" id="liveEmployeeRefresh" type="button">Refresh records</button><button class="btn secondary" hidden="" id="liveEmployeeDelete" style="border:1px solid #b91c1c;color:#b91c1c" type="button">Delete employee</button></form><p class="sub" style="margin-top:12px">New employees are directory records only. They cannot sign in until an account is created and securely linked separately.</p></div></section>
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const staffInviteHash = new URLSearchParams(location.hash.replace(/^#/,''));
-const staffInviteFlow = staffInviteHash.get('type') === 'invite' || staffInviteHash.get('type') === 'recovery' || new URLSearchParams(location.search).get('type') === 'invite';
-const client=createClient('https://taerfxphcootfxzudvgv.supabase.co','sb_publishable_lPMIn3nPG7KSAqhvbO_NSQ_VubYq4WB');
+const staffInviteFlow = staffInviteHash.get('type') === 'invite' || staffInviteHash.get('type') === 'recovery';
+const manualActivationToken = staffInviteHash.get('staff_activation');
+const manualActivationKind = staffInviteHash.get('kind');
+if (manualActivationToken !== null) history.replaceState(history.state, '', location.pathname + location.search);
+const hubSupabaseUrl='https://taerfxphcootfxzudvgv.supabase.co';
+const hubSupabasePublicKey='sb_publishable_lPMIn3nPG7KSAqhvbO_NSQ_VubYq4WB';
+const client=createClient(hubSupabaseUrl,hubSupabasePublicKey);
 window.staffHubSupabase=client;
 const loginForm=document.getElementById('loginTestForm');
 const loginStatus=document.getElementById('loginTestStatus');
@@ -800,6 +805,80 @@ liveDirectoryButton.addEventListener('click',async()=>{
 });
 const editorSection=document.getElementById('liveEmployeeEditor');
 const editorStatus=document.getElementById('liveEditorStatus');
+const editorActivation = document.getElementById('liveEmployeeActivationLink');
+const linkDialog = document.createElement('dialog');
+linkDialog.setAttribute('aria-label', 'Employee activation link');
+linkDialog.innerHTML = '<p data-recipient></p><label for="staffActivationLinkValue">Activation link</label><input class="field" id="staffActivationLinkValue" readonly style="display:block;width:100%;margin:8px 0 14px"><button type="button" class="btn" data-copy>Copy link</button> <form method="dialog" style="display:inline"><button class="btn secondary">Close</button></form><p role="status"></p>';
+editorSection.append(linkDialog);
+const linkField = linkDialog.querySelector('input');
+const linkStatus = linkDialog.querySelector('[role=status]');
+let activationRequest = 0;
+let generatingLink = false;
+function clearEditorActivation() {
+  activationRequest++;
+  generatingLink = false;
+  if (linkDialog.open) linkDialog.close();
+  linkField.value = '';
+  editorActivation.disabled = true;
+}
+function activationTarget() {
+  const record = editorRecords.find(r => String(r.id) === editorSelect.value);
+  const email = record && editorContactEmails.get(Number(record.id));
+  if (!editorAuthorized || !record || !editorHomes.includes(Number(record.home_id))
+      || !email || editorEmail.value.trim().toLowerCase() !== email.trim().toLowerCase()) return null;
+  return { record, email };
+}
+function updateActivationButton() {
+  editorActivation.disabled = generatingLink || !activationTarget();
+}
+linkDialog.addEventListener('close', () => { if (!linkDialog.open) linkField.value = ''; });
+linkDialog.querySelector('[data-copy]').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(linkField.value);
+    linkStatus.textContent = 'Link copied.';
+  } catch {
+    linkField.select();
+    linkStatus.textContent = 'Copy the selected link.';
+  }
+});
+editorActivation.addEventListener('click', async () => {
+  const target = activationTarget();
+  if (!target || generatingLink) return;
+  const { record, email } = target;
+  if (!window.confirm('Create a sign-in link for ' + record.full_name + ' (' + email + ')? Share it privately with this employee only.')) return;
+  const request = ++activationRequest;
+  generatingLink = true;
+  updateActivationButton();
+  editorMessage('Creating activation link…');
+  try {
+    const { data, error } = await client.functions.invoke('activate-employee', {
+      body: { employee_id: Number(record.id), expected_email: email },
+    });
+    if (error) {
+      let detail;
+      try { detail = await error.context?.json(); } catch (_) {}
+      throw new Error(detail?.error || 'The activation service could not be reached.');
+    }
+    if (request !== activationRequest) return;
+    const link = new URL(data.activation_url);
+    if (link.origin !== location.origin || !link.hash.startsWith('#staff_activation=')) {
+      throw new Error('The activation service returned an invalid link.');
+    }
+    linkDialog.querySelector('[data-recipient]').textContent = 'Share this one-time link privately with ' + record.full_name + ' (' + email + ').';
+    linkField.value = link.href;
+    linkStatus.textContent = '';
+    linkDialog.showModal();
+    editorMessage('Activation link created for ' + record.full_name + '.');
+  } catch (error) {
+    if (request === activationRequest) editorMessage(error.message || 'Could not create the activation link.');
+  } finally {
+    if (request === activationRequest) {
+      generatingLink = false;
+      updateActivationButton();
+    }
+  }
+});
+
 const editorForm=document.getElementById('liveEditorForm');
 const editorSelect=document.getElementById('liveEmployeeSelect');
 const editorName=document.getElementById('liveEmployeeName');
@@ -815,7 +894,7 @@ let editorContactEmails=new Map();
 let editorAuthorized=false;
 let editorHomes=[];
 function editorMessage(message){editorStatus.textContent=message;}
-function clearEditor(){editorAuthorized=false;editorHomes=[];editorSection.hidden=true;editorRecords=[];editorContactEmails=new Map();editorForm.reset();editorSelect.replaceChildren(new Option('Add new employee',''));editorDelete.hidden=true;}
+function clearEditor(){clearEditorActivation();editorAuthorized=false;editorHomes=[];editorSection.hidden=true;editorRecords=[];editorContactEmails=new Map();editorForm.reset();editorSelect.replaceChildren(new Option('Add new employee',''));editorDelete.hidden=true;}
 function restrictEditorHomes(){
  const names=window.staffHubHomes||{1:'Pathways',2:'Oasis',3:'Freedom',4:'Station'};
  editorHome.replaceChildren(new Option('Select home',''));
@@ -865,6 +944,7 @@ async function refreshEditorRecords(){
   editorMessage(editorRecords.length+' live employee record(s) loaded.');
 }
 function populateEditor(){
+  clearEditorActivation();
   const record=editorRecords.find(r=>String(r.id)===editorSelect.value);
   editorName.value=record?.full_name||'';
   editorRole.value=record?.job_title||'';
@@ -873,8 +953,11 @@ function populateEditor(){
   editorEmail.value=record?editorContactEmails.get(Number(record.id))||'':'';
   editorInvite.disabled=!editorAuthorized||!record||!editorEmail.value.trim()||!editorHomes.includes(Number(record.home_id));
   editorInvite.title=editorInvite.disabled?'Select a saved employee with an email to invite':'Send a secure account invitation';
+  updateActivationButton();
 }
 editorEmail.addEventListener('input',()=>{
+ clearEditorActivation();
+ updateActivationButton();
  const record=editorRecords.find(r=>String(r.id)===editorSelect.value);
  // A changed email must be saved to the secure contact table before inviting.
  const saved=record?editorContactEmails.get(Number(record.id))||'':'';
@@ -1809,10 +1892,46 @@ document.getElementById('loginTest').after(activationPanel);
 const activationForm=activationPanel.querySelector('form');
 const activationStatus=activationPanel.querySelector('#staffActivationStatus');
 let activationReady=false;
+let activationFinished=false;
+let activationClient=client;
+let activationUserId=null;
+// Manual verification uses a separate, in-memory session so it cannot replace a shift-session login.
+if (manualActivationToken !== null) {
+  activationClient=createClient(hubSupabaseUrl, hubSupabasePublicKey, {
+    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'staff-hub-activation'}
+  });
+  const verifyButton=document.createElement('button');
+  verifyButton.type='button';
+  verifyButton.className='btn';
+  verifyButton.textContent='Verify activation link';
+  activationForm.before(verifyButton);
+  activationPanel.querySelector('p').textContent='Verify the link to choose your password. Your employee email will be your login.';
+  activationPanel.hidden=false;
+  activationForm.hidden=true;
+  verifyButton.addEventListener('click',async()=>{
+    verifyButton.disabled=true;
+    activationStatus.textContent='Verifying activation link…';
+    try {
+      if (!manualActivationToken || !['invite','recovery'].includes(manualActivationKind)) throw new Error();
+      const {data,error}=await activationClient.auth.verifyOtp({token_hash:manualActivationToken,type:manualActivationKind});
+      if(error||!data.session||!data.user)throw new Error();
+      activationUserId=data.user.id;
+      activationReady=true;
+      activationForm.hidden=false;
+      verifyButton.hidden=true;
+      activationStatus.textContent='';
+      activationForm.querySelector('input').focus();
+    } catch {
+      activationStatus.textContent='This link could not be verified. Reopen your original link if your connection dropped, or ask management for help.';
+    }
+  });
+  activationPanel.scrollIntoView({block:'start'});
+}
 async function showActivationIfValid(){
-  if(!staffInviteFlow)return;
+  if(!staffInviteFlow || manualActivationToken!==null || activationFinished)return;
   const {data:{session},error}=await client.auth.getSession();
-  if(error||!session){activationPanel.hidden=false;activationForm.hidden=true;activationStatus.textContent='This invitation could not be verified or has expired. Ask management for a new invitation.';return;}
+  if(error||!session||session.access_token!==staffInviteHash.get('access_token')){activationReady=false;activationPanel.hidden=false;activationForm.hidden=true;activationStatus.textContent='This invitation could not be verified or has expired. Ask management for a new invitation.';return;}
+  activationUserId=session.user.id;
   activationReady=true;activationPanel.hidden=false;activationForm.hidden=false;
   activationPanel.scrollIntoView({block:'start'});
 }
@@ -1824,15 +1943,23 @@ activationForm.addEventListener('submit',async event=>{
   if(first.value!==second.value){activationStatus.textContent='Passwords do not match.';return;}
   const submit=activationPanel.querySelector('#staffActivationSubmit');submit.disabled=true;
   activationStatus.textContent='Saving your password securely…';
-  const {error}=await client.auth.updateUser({password:first.value});
+  const {data:{session}}=await activationClient.auth.getSession();
+  if(session?.user.id!==activationUserId
+      || (activationClient===client && session.access_token!==staffInviteHash.get('access_token'))){
+    submit.disabled=false;
+    activationStatus.textContent='Your activation session changed. Reopen the original link to continue.';
+    return;
+  }
+  const {error}=await activationClient.auth.updateUser({password:first.value});
   first.value='';second.value='';submit.disabled=false;
   if(error){activationStatus.textContent='Could not activate: '+error.message;return;}
-  activationReady=false;activationForm.hidden=true;
-  activationStatus.textContent='Password created! Your account is active. Management must link your account to your employee record before schedules become available.';
+  activationFinished=true;activationReady=false;activationForm.hidden=true;
+  activationStatus.textContent='Password created. Sign in with your employee email and new password.';
+  if(activationClient!==client)await activationClient.auth.signOut({scope:'local'});
   history.replaceState(null,'',location.pathname);
   await showAuthState();
 });
-if(staffInviteFlow){
+if(staffInviteFlow && manualActivationToken===null){
   client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_IN'||event==='PASSWORD_RECOVERY')setTimeout(()=>showActivationIfValid().catch(()=>{}),0);});
   setTimeout(()=>showActivationIfValid().catch(()=>{}),1000);
 }
