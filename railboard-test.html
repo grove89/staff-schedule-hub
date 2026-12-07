@@ -3953,5 +3953,37 @@ html body.god-obsidian.god-charcoal-trial #pathwaysWeeklyViewer .pwv-day-title{
  background:#40353b!important;background-image:none!important;border-color:#735863!important;box-shadow:none!important
 }
 
+
+/* Beveled charcoal glass. Deliberately never target shift cards, badges or controls. */
+html body.god-obsidian.god-charcoal-trial #liveScheduling>.card,
+html body.god-obsidian.god-charcoal-trial #liveScheduling :is(#managementCommandCenter,#liveManagerSchedule,#mccRequestsPanel,#mccStaffPanel,#mccTimeOffPanel,#mccHousesPanel,#pathwaysBuilder),
+html body.god-obsidian.god-charcoal-trial :is(#godHoursPanel,#godActivityPanel,#accountSwitchPanel .account-inner){
+ --glass-face:linear-gradient(165deg,rgba(255,255,255,.1),rgba(255,255,255,0) 55%) top / 100% 90px no-repeat;
+ --glass-base:linear-gradient(180deg,#373338 0,#2e2c30 108px,#2a282d 100%);
+ --glass-rim:linear-gradient(145deg,#bb7683 0%,#7b414d 18%,#574048 44%,#3b3036 69%,#8d4a58 100%);
+ background:var(--glass-face) padding-box,var(--glass-base) padding-box,var(--glass-rim) border-box!important;
+ border:2px solid transparent!important;border-radius:14px!important;
+ box-shadow:inset 0 1px 0 rgba(255,219,227,.23),inset 0 -2px 0 rgba(9,4,8,.42),0 1px 3px #0e090ba8,0 10px 23px #14070d45!important;
+}
+html body.god-obsidian.god-charcoal-trial #liveScheduling #pathwaysWeeklyViewer{
+ background:linear-gradient(164deg,rgba(255,235,240,.11),transparent 57%) top / 100% 72px no-repeat padding-box,
+ linear-gradient(180deg,#363137 0,#2c2b30 84px,#29282d) padding-box,
+ linear-gradient(145deg,#c17a87,#79414c 27%,#493c43 65%,#8b4b58) border-box!important;
+ border:2px solid transparent!important;border-radius:12px!important;
+ box-shadow:inset 0 1px 0 rgba(255,215,224,.24),inset 0 -2px 0 #150b10a0,0 5px 13px #10060a70!important;
+}
+html body.god-obsidian.god-charcoal-trial #universalShiftTabs:not([hidden]),
+html body.god-obsidian.god-charcoal-trial #managerTabStrip.menu-open:not([hidden]){
+ background:linear-gradient(180deg,#42383e,#302e32 63%,#29272c) padding-box,
+ linear-gradient(145deg,#ad6a78,#64505b 40%,#3e333b 70%,#8d4e5c) border-box!important;
+ border:2px solid transparent!important;border-radius:12px!important;
+ box-shadow:inset 0 1px 0 rgba(255,218,226,.22),0 4px 13px #16070d66!important;
+}
+html body.god-obsidian.god-charcoal-trial>header{
+ background:linear-gradient(168deg,rgba(255,224,231,.13),transparent 51%) top / 100% 95px no-repeat,
+ linear-gradient(110deg,#343136 0,#343035 58%,#463139 100%)!important;
+ border-bottom:2px solid #a36170!important;
+ box-shadow:inset 0 1px 0 rgba(255,220,228,.18),0 2px 0 #412b35,0 6px 15px #13070d4d!important;
+}
 </style>
 </body></html>
