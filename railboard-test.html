@@ -776,6 +776,7 @@ window.staffHubSupabase=client;
 const railboardUrl = new URL(location.href);
 const railboardFlag = railboardUrl.searchParams.get('railboard');
 const railboardRequested = railboardFlag !== '0' && (railboardFlag === '1' || railboardUrl.pathname.endsWith('/railboard-test.html'));
+const railboardOwnerEmailHash = 'b380cea6708eb9279c7029b0b7c12939647e8f277b45f0ebdb05db625efb005f';
 let railboardEpoch=0, railboardRail=null, railboardExit=null, railboardAdd=null, railboardFooter=null, railboardAnchors=[];
 const railboardBands=[
  ['pwv-morning','Day','08:00–16:00'],
@@ -791,17 +792,42 @@ function railboardReset(){
  railboardRail?.remove();railboardExit?.remove();railboardAdd?.remove();railboardFooter?.remove();
  railboardRail=railboardExit=railboardAdd=railboardFooter=null;
 }
+function railboardStatus(message){
+ if(!railboardRequested)return;
+ let info=document.getElementById('railboardTrialStatus');
+ if(!info){
+  info=document.createElement('p');info.id='railboardTrialStatus';info.setAttribute('role','status');
+  document.querySelector('body > header').after(info);
+ }
+ info.textContent=message;
+}
+if(railboardRequested)railboardStatus('Railboard test · Sign in with your God Mode account');
+async function railboardIdentity(user){
+ const email=String(user.email||'').trim().toLowerCase();
+ if(email && globalThis.crypto?.subtle){
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email));
+  const digest=[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(digest===railboardOwnerEmailHash)return true;
+ }
+ const records=await Promise.all(['auth_user_id','user_id'].map(key=>
+  client.from('Employees').select('full_name').eq(key,user.id).limit(2)));
+ const normalized=r=>String(r.full_name||'').trim().replace(/\s+/g,' ').toLowerCase();
+ const names=new Set(records.flatMap(result=>result.error?[]:(result.data||[]).map(normalized)).filter(Boolean));
+ return names.size===1&&names.has('cameron hargrove');
+}
 async function railboardVerify(){
- if(!railboardRequested || !document.body.classList.contains('god-obsidian') || !lsAllowed.length)return;
+ if(!railboardRequested)return;
+ if(!document.body.classList.contains('god-obsidian') || !lsAllowed.length){
+  railboardStatus('Railboard test · This login is showing the regular layout');return;
+ }
  const epoch=++railboardEpoch;
  try{
   const auth=await client.auth.getUser();
   const id=auth.data?.user?.id;
   if(auth.error||!id||epoch!==railboardEpoch)return;
-  const result=await client.from('Employees').select('full_name').eq('auth_user_id',id).maybeSingle();
+  const owner=await railboardIdentity(auth.data.user);
   if(epoch!==railboardEpoch || !document.body.classList.contains('god-obsidian'))return;
-  const name=String(result.data?.full_name||'').trim().replace(/\s+/g,' ').toLowerCase();
-  if(result.error||name!=='cameron hargrove')return;
+  if(!owner){railboardStatus('Railboard test · Could not match this God Mode login; regular layout shown');return;}
   if(document.body.classList.contains('railboard-owner'))return;
   const rail=document.createElement('aside');
   rail.id='railboardNavigation';rail.setAttribute('aria-label','Railboard navigation');
@@ -823,9 +849,10 @@ async function railboardVerify(){
   railboardAdd.textContent='+ Add shift';railboardAdd.onclick=()=>document.getElementById('liveAddShift').click();
   document.getElementById('pwvClose').before(railboardAdd);
   document.body.classList.add('railboard-owner');
+  document.getElementById('railboardTrialStatus')?.remove();
   if(!document.getElementById('pathwaysWeeklyViewer').hidden)pwvRender();
   document.getElementById('universalManagerSchedulesTab')?.click();
- }catch(e){console.warn('Railboard preview is unavailable.',e?.message||e);}
+ }catch(e){if(epoch===railboardEpoch)railboardStatus('Railboard test · Could not load preview; regular layout shown');console.warn('Railboard preview is unavailable.',e?.message||e);}
 }
 function railboardRenderWeek(grid){
  if(!document.body.classList.contains('railboard-owner'))return;
@@ -857,7 +884,7 @@ function railboardRenderWeek(grid){
  const count=new Set([...grid.querySelectorAll('.pwv-shift[data-rail-shift]')].filter(card=>!card.classList.contains('hub-training-green') && card.querySelector('.pwv-open')).map(card=>card.dataset.railShift)).size;
  railboardFooter.textContent=count+' open shift'+(count===1?'':'s')+' in this view';
 }
-client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')railboardReset();});
+client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){railboardReset();railboardStatus('Railboard test · Sign in with your God Mode account');}});
 
 const loginForm=document.getElementById('loginTestForm');
 const loginStatus=document.getElementById('loginTestStatus');
@@ -3997,6 +4024,7 @@ html body.railboard-owner #pathwaysWeeklyViewer .pwv-shift :is(.pwv-person,.pwv-
  }
 }
 html body.railboard-owner #pathwaysWeeklyViewer #railboardAddShift{background:#caeab0!important;background-image:none!important;color:#18221b!important;border:1px solid #5b714d!important;border-radius:3px!important;box-shadow:none!important;margin-left:auto!important;}
+#railboardTrialStatus{margin:9px auto;padding:8px 15px;max-width:1100px;font:600 13px/1.5 system-ui,sans-serif;color:#e7f5da;background:#273528;border-left:3px solid #caeab0;}
 
 </style>
 </body></html>
