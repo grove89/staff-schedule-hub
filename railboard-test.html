@@ -772,42 +772,32 @@ const hubSupabaseUrl='https://taerfxphcootfxzudvgv.supabase.co';
 const hubSupabasePublicKey='sb_publishable_lPMIn3nPG7KSAqhvbO_NSQ_VubYq4WB';
 const client=createClient(hubSupabaseUrl,hubSupabasePublicKey);
 window.staffHubSupabase=client;
-// Opt-in appearance only. Neither the query nor the employee lookup grants access.
-const railboardUrl = new URL(location.href);
-const railboardFlag = railboardUrl.searchParams.get('railboard');
-const railboardRequested = railboardFlag !== '0' && (railboardFlag === '1' || railboardUrl.pathname.endsWith('/railboard-test.html'));
-const railboardOwnerEmailHash = 'b380cea6708eb9279c7029b0b7c12939647e8f277b45f0ebdb05db625efb005f';
-let railboardEpoch=0, railboardRail=null, railboardExit=null, railboardAdd=null, railboardFooter=null, railboardAnchors=[];
-const railboardBands=[
- ['pwv-morning','Day','08:00–16:00'],
- ['pwv-evening','Evening','16:00–00:00'],
- ['pwv-overnight','Overnight','00:00–08:00']
-];
-function railboardReset(){
- ++railboardEpoch;
- if(!document.body.classList.contains('railboard-owner'))return;
- document.body.classList.remove('railboard-owner');
- for(const [anchor,node] of railboardAnchors)anchor.replaceWith(node);
- railboardAnchors=[];
- railboardRail?.remove();railboardExit?.remove();railboardAdd?.remove();railboardFooter?.remove();
- railboardRail=railboardExit=railboardAdd=railboardFooter=null;
-}
-function railboardStatus(message){
- if(!railboardRequested)return;
- let info=document.getElementById('railboardTrialStatus');
- if(!info){
-  info=document.createElement('p');info.id='railboardTrialStatus';info.setAttribute('role','status');
-  document.querySelector('body > header').after(info);
+// Presentation-only trial; the regular Hub uses its unchanged main file.
+const charcoalTrial = new URL(location.href).pathname.endsWith('/railboard-test.html');
+const charcoalOwnerHash = 'b380cea6708eb9279c7029b0b7c12939647e8f277b45f0ebdb05db625efb005f';
+let charcoalAuthRun=0;
+function charcoalStatus(message){
+ if(!charcoalTrial)return;
+ let label=document.getElementById('charcoalTrialStatus');
+ if(!label){
+  label=document.createElement('div');label.id='charcoalTrialStatus';label.setAttribute('role','status');
+  document.querySelector('body > header').after(label);
  }
- info.textContent=message;
+ label.replaceChildren(document.createTextNode(message));
+ const back=document.createElement('a');back.href='./';back.textContent='Return to regular Hub';label.append(back);
 }
-if(railboardRequested)railboardStatus('Railboard test · Sign in with your God Mode account');
-async function railboardIdentity(user){
+if(charcoalTrial)charcoalStatus('God Mode theme test · Sign in to preview');
+function charcoalReset(){
+ ++charcoalAuthRun;
+ document.body.classList.remove('god-charcoal-trial');
+ if(charcoalTrial)charcoalStatus('God Mode theme test · Sign in to preview');
+}
+async function charcoalIdentity(user){
  const email=String(user.email||'').trim().toLowerCase();
  if(email && globalThis.crypto?.subtle){
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email));
   const digest=[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
-  if(digest===railboardOwnerEmailHash)return true;
+  if(digest===charcoalOwnerHash)return true;
  }
  const records=await Promise.all(['auth_user_id','user_id'].map(key=>
   client.from('Employees').select('full_name').eq(key,user.id).limit(2)));
@@ -815,76 +805,28 @@ async function railboardIdentity(user){
  const names=new Set(records.flatMap(result=>result.error?[]:(result.data||[]).map(normalized)).filter(Boolean));
  return names.size===1&&names.has('cameron hargrove');
 }
-async function railboardVerify(){
- if(!railboardRequested)return;
- if(!document.body.classList.contains('god-obsidian') || !lsAllowed.length){
-  railboardStatus('Railboard test · This login is showing the regular layout');return;
- }
- const epoch=++railboardEpoch;
+async function charcoalVerify(){
+ if(!charcoalTrial)return;
+ const run=++charcoalAuthRun;
  try{
+  if(!document.body.classList.contains('god-obsidian')||!lsAllowed.length){
+   charcoalStatus('God Mode theme test · Regular layout for this login');return;
+  }
   const auth=await client.auth.getUser();
-  const id=auth.data?.user?.id;
-  if(auth.error||!id||epoch!==railboardEpoch)return;
-  const owner=await railboardIdentity(auth.data.user);
-  if(epoch!==railboardEpoch || !document.body.classList.contains('god-obsidian'))return;
-  if(!owner){railboardStatus('Railboard test · Could not match this God Mode login; regular layout shown');return;}
-  if(document.body.classList.contains('railboard-owner'))return;
-  const rail=document.createElement('aside');
-  rail.id='railboardNavigation';rail.setAttribute('aria-label','Railboard navigation');
-  const mark=document.createElement('div');mark.className='railboard-brand';mark.textContent='STAFF / SCHEDULE HUB';
-  const title=document.createElement('div');title.className='railboard-eyebrow';title.textContent='COVERAGE DISPATCH';
-  rail.append(mark,title);
-  document.querySelector('body > header').after(rail);
-  for(const id of ['universalShiftTabs','managerTabStrip']){
-   const node=document.getElementById(id),anchor=document.createComment('railboard original navigation');
-   node.before(anchor);rail.append(node);railboardAnchors.push([anchor,node]);
+  const user=auth.data?.user;
+  const ownsTrial=!auth.error&&user?.id&&await charcoalIdentity(user);
+  if(run!==charcoalAuthRun)return;
+  const enabled=Boolean(ownsTrial&&document.body.classList.contains('god-obsidian'));
+  document.body.classList.toggle('god-charcoal-trial',enabled);
+  charcoalStatus(enabled?'God Mode theme test · Charcoal / Red':'God Mode theme test · Regular layout for this login');
+ }catch(e){
+  if(run===charcoalAuthRun){
+   document.body.classList.remove('god-charcoal-trial');
+   charcoalStatus('God Mode theme test · Preview unavailable');
   }
-  railboardExit=document.createElement('a');railboardExit.className='railboard-exit';
-  railboardExit.textContent='Exit Railboard test';
-  const url=new URL(location.href);url.searchParams.delete('railboard');
-  if(url.pathname.endsWith('/railboard-test.html'))url.pathname=url.pathname.replace(/railboard-test\.html$/,'');
-  railboardExit.href=url.href;
-  rail.append(railboardExit);railboardRail=rail;
-  railboardAdd=document.createElement('button');railboardAdd.type='button';railboardAdd.id='railboardAddShift';railboardAdd.className='btn';
-  railboardAdd.textContent='+ Add shift';railboardAdd.onclick=()=>document.getElementById('liveAddShift').click();
-  document.getElementById('pwvClose').before(railboardAdd);
-  document.body.classList.add('railboard-owner');
-  document.getElementById('railboardTrialStatus')?.remove();
-  if(!document.getElementById('pathwaysWeeklyViewer').hidden)pwvRender();
-  document.getElementById('universalManagerSchedulesTab')?.click();
- }catch(e){if(epoch===railboardEpoch)railboardStatus('Railboard test · Could not load preview; regular layout shown');console.warn('Railboard preview is unavailable.',e?.message||e);}
-}
-function railboardRenderWeek(grid){
- if(!document.body.classList.contains('railboard-owner'))return;
- const columns=[...grid.children];
- const labels=document.createElement('div');labels.className='railboard-bands';
- labels.append(lsEl('div','Shift','railboard-band-label railboard-band-heading'));
- for(const [key,label,time] of railboardBands){
-   const item=lsEl('div',undefined,'railboard-band-label');
-   item.append(lsEl('strong',label),lsEl('small','Std. '+time));labels.append(item);
  }
- for(const day of columns){
-  const list=day.querySelector('.pwv-shifts');
-  const cards=[...list.querySelectorAll(':scope > .pwv-shift')];
-  const bands=railboardBands.map(([key,label])=>{
-   const band=lsEl('div',undefined,'railboard-band');
-   band.setAttribute('aria-label',label+' shifts');
-   band.append(lsEl('div',label,'railboard-mobile-band'));
-   return band;
-  });
-  for(const card of cards){
-   const index=railboardBands.findIndex(([key])=>card.classList.contains(key));
-   bands[Math.max(index,0)].append(card);
-  }
-  for(const band of bands){if(band.children.length===1)band.append(lsEl('div','—','railboard-empty'));}
-  day.append(...bands);list.remove();
- }
- grid.prepend(labels);
- if(!railboardFooter){railboardFooter=lsEl('p',undefined,'railboard-coverage');railboardFooter.setAttribute('aria-live','polite');grid.parentElement.after(railboardFooter);}
- const count=new Set([...grid.querySelectorAll('.pwv-shift[data-rail-shift]')].filter(card=>!card.classList.contains('hub-training-green') && card.querySelector('.pwv-open')).map(card=>card.dataset.railShift)).size;
- railboardFooter.textContent=count+' open shift'+(count===1?'':'s')+' in this view';
 }
-client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){railboardReset();railboardStatus('Railboard test · Sign in with your God Mode account');}});
+client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')charcoalReset();});
 
 const loginForm=document.getElementById('loginTestForm');
 const loginStatus=document.getElementById('loginTestStatus');
@@ -1971,7 +1913,7 @@ async function hubRefreshHomes(){
 }
 async function showAuthState(){
   const {data:{session}}=await client.auth.getSession();
-  if(!session){railboardReset();++lsSession;lsManager.hidden=true;lsMine.hidden=true;document.getElementById('openShiftArea').hidden=true;xById('staffExtraArea').hidden=true;lsMsg('Sign in to view your live schedule.');clearEditor();clearLiveDirectory('Sign in, then load the directory.');loginStatus.textContent='Not signed in.';logoutButton.hidden=true;loginButton.hidden=false;emailInput.disabled=false;passwordInput.disabled=false;return;}
+  if(!session){charcoalReset();++lsSession;lsManager.hidden=true;lsMine.hidden=true;document.getElementById('openShiftArea').hidden=true;xById('staffExtraArea').hidden=true;lsMsg('Sign in to view your live schedule.');clearEditor();clearLiveDirectory('Sign in, then load the directory.');loginStatus.textContent='Not signed in.';logoutButton.hidden=true;loginButton.hidden=false;emailInput.disabled=false;passwordInput.disabled=false;return;}
   logoutButton.hidden=false;loginButton.hidden=true;emailInput.disabled=true;passwordInput.disabled=true;passwordInput.value='';
   loginStatus.textContent='Signed in as '+(session.user.email||'staff member')+'.';
   const {data,error}=await client.from('Homes').select('id,Name').limit(10);
@@ -1979,7 +1921,7 @@ async function showAuthState(){
   await hubRefreshHomes();
   await verifyEditorAccess();
   await lsLoadAccess();
-  if(railboardRequested)await railboardVerify();
+  if(charcoalTrial)await charcoalVerify();
 }
 loginForm.addEventListener('submit',async e=>{
   e.preventDefault();loginButton.disabled=true;loginStatus.textContent='Signing in…';
@@ -2137,7 +2079,6 @@ function pwvRender(){
   if(!shifts.length)list.append(lsEl('div','No shifts scheduled','pwv-empty'));
   for(const shift of shifts){
    const card=lsEl('div',undefined,'pwv-shift '+pwvShiftColor(shift)+(hubIsTraining(shift)?' hub-training-green':''));
-   if(document.body.classList.contains('railboard-owner'))card.dataset.railShift=String(shift.id);
    card.append(lsEl('div',lsRange(shift),'pwv-time'));
    const employee=lsOwnEmployee(shift);
    if(pwvPriority(employee)<2){card.append(lsEl('div',pwvPriority(employee)===0?'CLI LEAD':'COOK','pwv-role-tag '+(pwvPriority(employee)===0?'pwv-lead-tag':'pwv-cook-tag')));}
@@ -2183,7 +2124,6 @@ function pwvRender(){
   }
   day.append(list);pwvDays.append(day);
  }
- railboardRenderWeek(pwvDays);
 }
 
 // Pull Staff: the RPC performs every schedule change in one database transaction.
@@ -3972,59 +3912,46 @@ html body #liveScheduling #pathwaysWeeklyViewer .pwv-shift.hub-color-open,html b
 html body #liveScheduling #pathwaysWeeklyViewer .pwv-shift.hub-training-green,html body #liveScheduling #liveManagerSchedule #liveScheduleDays .live-shift.hub-training-green,html body #pathwaysWeeklyViewer .pwv-shift.hub-training-green,html body #liveScheduleDays .live-shift.hub-training-green,html body #liveScheduling #pathwaysWeeklyViewer .pwv-shift.hub-training-green:has(.pwv-open){background:#246b43!important;background-image:none!important;border:1px solid #75e69a!important;border-left:4px solid #75e69a!important;color:#fff!important;}
 html body #liveScheduling #pathwaysWeeklyViewer .pwv-shift :is(.pwv-time,.pwv-person,.pwv-open),html body #pathwaysWeeklyViewer .pwv-shift :is(.pwv-time,.pwv-person,.pwv-open){color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 1px 2px #0009!important;}
 </style>
-<style id="railboardOwnerPreview">
-/* Railboard is a reversible, account-checked visual test. Keep the live shift palette. */
-html body.railboard-owner {--rail-ink:#18221b;--rail-paper:#eae5d8;--rail-rule:#cbc3b0;--rail-green:#caeab0;--rail-dark:#19221b;background:var(--rail-dark)!important;}
-html body.railboard-owner > header {background:#19221b!important;background-image:none!important;border-bottom:1px solid #435241!important;box-shadow:none!important;padding:19px 24px!important;}
-html body.railboard-owner > header h1 {font:normal clamp(29px,4vw,54px)/1.05 Georgia,serif!important;letter-spacing:-.035em!important;color:#f4efe2!important;}
-html body.railboard-owner > header h1::after {content:' / Railboard';color:#caeab0;font-weight:normal;}
-html body.railboard-owner #railboardNavigation {padding:12px 16px 6px;background:#19221b;color:#f4f0e8;}
-html body.railboard-owner #railboardNavigation :is(.railboard-brand,.railboard-eyebrow,.railboard-exit) {font:600 12px/1.45 ui-monospace,monospace;letter-spacing:.07em;color:#caeab0;}
-html body.railboard-owner #railboardNavigation :is(.railboard-brand,.railboard-eyebrow) {display:none;}
-html body.railboard-owner #railboardNavigation .railboard-exit {display:inline-block;margin:4px 0 8px;text-decoration:underline;text-underline-offset:3px;}
-html body.railboard-owner #railboardNavigation :is(#universalShiftTabs,#managerTabStrip):not([hidden]) {background:none!important;box-shadow:none!important;border:0!important;}
-html body.railboard-owner #railboardNavigation :is(#universalShiftTabs,#managerTabStrip) button {background:#243126!important;background-image:none!important;box-shadow:none!important;border:1px solid #506451!important;border-radius:3px!important;color:#eef2e8!important;}
-html body.railboard-owner #railboardNavigation :is(#universalShiftTabs,#managerTabStrip) button[aria-selected=true] {background:#caeab0!important;color:#152419!important;border-color:#caeab0!important;}
-html body.railboard-owner #liveScheduling > .card {border-radius:0!important;box-shadow:none!important;}
-html body.railboard-owner #liveScheduling #pathwaysWeeklyViewer {background:#eae5d8!important;background-image:none!important;border:1px solid #c7bea8!important;color:#18221b!important;border-radius:0!important;box-shadow:none!important;}
-html body.railboard-owner #pathwaysWeeklyViewer :is(.pwv-top h3,#pwvWeekLabel,.pwv-swipe-hint) {color:#18221b!important;-webkit-text-fill-color:#18221b!important;text-shadow:none!important;}
-html body.railboard-owner #pathwaysWeeklyViewer .pwv-top h3 {font:normal clamp(22px,3vw,33px)/1.1 Georgia,serif!important;}
-html body.railboard-owner #pathwaysWeeklyViewer .pwv-top h3::before {content:'WEEK BOARD';display:block;padding-bottom:6px;font:700 12px/1.3 ui-monospace,monospace;letter-spacing:.09em;color:#38483c;}
-html body.railboard-owner #pathwaysWeeklyViewer :is(.pwv-day,.pwv-day-title) {background:#eae5d8!important;background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;}
-html body.railboard-owner #pathwaysWeeklyViewer .pwv-day-title {background:#ded9cc!important;border-bottom:1px solid #cbc3b0!important;}
-html body.railboard-owner #pathwaysWeeklyViewer .pwv-day-title :is(strong,span) {background:none!important;border:0!important;color:#18221b!important;-webkit-text-fill-color:#18221b!important;text-shadow:none!important;}
-html body.railboard-owner #pathwaysWeeklyViewer .pwv-shift {border-radius:2px!important;box-shadow:none!important;}
-html body.railboard-owner #pathwaysWeeklyViewer .railboard-band {padding:5px;min-width:0;border-bottom:1px solid #cbc3b0;border-right:1px solid #cbc3b0;}
-html body.railboard-owner #pathwaysWeeklyViewer .railboard-bands {display:none;}
-html body.railboard-owner #pathwaysWeeklyViewer :is(.railboard-band-label,.railboard-mobile-band,.railboard-empty,.railboard-coverage) {color:#18221b;font:600 12px/1.5 ui-monospace,monospace;}
-html body.railboard-owner #pathwaysWeeklyViewer .railboard-mobile-band {padding:2px 1px 5px;}
-html body.railboard-owner #pathwaysWeeklyViewer .railboard-empty {padding:5px;opacity:.65;}
-html body.railboard-owner #pathwaysWeeklyViewer .railboard-coverage {padding:8px 10px;background:#ded9cc;border-left:4px solid #942c40;margin:9px 0 0;}
-html body.railboard-owner #pathwaysWeeklyViewer .pwv-shift :is(.pwv-person,.pwv-role-tag,.hub-training-note) {overflow-wrap:anywhere;}
-@media(min-width:1100px){
- html body.railboard-owner {padding-left:clamp(166px,15vw,220px)!important;}
- html body.railboard-owner #railboardNavigation {position:fixed;inset:0 auto 0 0;width:clamp(166px,15vw,220px);display:flex;flex-direction:column;z-index:95;overflow:auto;border-right:1px solid #435241;padding:23px 12px;}
- html body.railboard-owner #railboardNavigation .railboard-brand {display:block;font-size:15px;margin:0 3px 24px;}
- html body.railboard-owner #railboardNavigation .railboard-eyebrow {display:block;color:#bdc9b8;margin:0 3px 8px;}
- html body.railboard-owner #railboardNavigation .railboard-exit {margin-top:auto;padding:12px 3px 2px;}
- html body.railboard-owner #railboardNavigation #universalShiftTabs:not([hidden]),html body.railboard-owner #railboardNavigation #managerTabStrip.menu-open:not([hidden]) {display:flex!important;flex-direction:column!important;align-items:stretch!important;position:static!important;width:100%!important;margin:0 0 8px!important;padding:0!important;gap:4px!important;}
- html body.railboard-owner #railboardNavigation :is(#universalShiftTabs,#managerTabStrip) button{text-align:left!important;min-height:34px!important;padding:6px 7px!important;height:auto!important;white-space:normal!important;}
+<style id="godCharcoalTrialShell">
+/* The theme stops at the shell. Bright Shift Palette remains the only shift color layer. */
+#charcoalTrialStatus{max-width:1360px;margin:9px auto 0;padding:5px 16px;color:#d8d3d5;font:500 12px/1.5 system-ui,sans-serif}
+#charcoalTrialStatus a{color:inherit;text-decoration:underline;text-underline-offset:2px;margin-left:12px}
+html body.god-obsidian.god-charcoal-trial{background:#252528!important;background-image:none!important}
+html body.god-obsidian.god-charcoal-trial>header{background:linear-gradient(115deg,#303033 45%,#3a2b2f)!important;border-bottom:1px solid #8d4553!important;box-shadow:none!important}
+html body.god-obsidian.god-charcoal-trial>header h1{color:#f3edef!important;text-shadow:none!important}
+html body.god-obsidian.god-charcoal-trial>header p{color:#d5bcc2!important}
+html body.god-obsidian.god-charcoal-trial #charcoalTrialStatus{color:#dfb6bf}
+html body.god-obsidian.god-charcoal-trial #universalShiftTabs:not([hidden]),
+html body.god-obsidian.god-charcoal-trial #managerTabStrip.menu-open:not([hidden]){
+ background:#303033!important;background-image:none!important;border:1px solid #55474c!important;box-shadow:none!important
 }
-@supports (grid-template-rows: subgrid) {
- @media(min-width:1024px){
-  html body.railboard-owner #pathwaysWeeklyViewer #pwvDays {display:grid!important;grid-template-columns:100px repeat(7,minmax(0,1fr))!important;grid-template-rows:auto repeat(3,minmax(68px,auto));gap:0!important;width:100%!important;min-width:795px!important;align-items:stretch!important;}
-  html body.railboard-owner #pathwaysWeeklyViewer #pwvDays > :is(.railboard-bands,.pwv-day){display:grid!important;grid-row:1/5;grid-template-rows:subgrid;gap:0!important;align-items:stretch!important;min-width:0!important;overflow:visible!important;margin:0!important;float:none!important;}
-  html body.railboard-owner #pathwaysWeeklyViewer .railboard-band-label {padding:10px 5px;border-bottom:1px solid #cbc3b0;border-right:1px solid #cbc3b0;}
-  html body.railboard-owner #pathwaysWeeklyViewer .railboard-band-label small {display:block;color:#424b40!important;font-size:10px!important;}
-  html body.railboard-owner #pathwaysWeeklyViewer .railboard-band-heading {background:#ded9cc;}
-  html body.railboard-owner #pathwaysWeeklyViewer .railboard-mobile-band {display:none;}
-  html body.railboard-owner #pathwaysWeeklyViewer .pwv-day-title {min-height:0!important;border-right:1px solid #cbc3b0!important;padding:5px!important;gap:1px!important;}
-  html body.railboard-owner #pathwaysWeeklyViewer .pwv-day-title strong {font:700 clamp(10px,1.1vw,14px)/1.25 ui-monospace,monospace!important;overflow-wrap:anywhere;}
-  html body.railboard-owner #pathwaysWeeklyViewer .pwv-day-title span {font-size:11px!important;padding:0!important;}
- }
+html body.god-obsidian.god-charcoal-trial :is(#universalShiftTabs,#managerTabStrip) button,
+html body.god-obsidian.god-charcoal-trial #accountNavButton{
+ background:#39383d!important;background-image:none!important;color:#f2edef!important;border-color:#66535b!important;box-shadow:none!important
 }
-html body.railboard-owner #pathwaysWeeklyViewer #railboardAddShift{background:#caeab0!important;background-image:none!important;color:#18221b!important;border:1px solid #5b714d!important;border-radius:3px!important;box-shadow:none!important;margin-left:auto!important;}
-#railboardTrialStatus{margin:9px auto;padding:8px 15px;max-width:1100px;font:600 13px/1.5 system-ui,sans-serif;color:#e7f5da;background:#273528;border-left:3px solid #caeab0;}
+html body.god-obsidian.god-charcoal-trial :is(#universalShiftTabs,#managerTabStrip) button:hover{
+ background:#46363c!important;border-color:#ab6574!important;color:#fff!important
+}
+html body.god-obsidian.god-charcoal-trial :is(#universalShiftTabs,#managerTabStrip) button[aria-selected="true"],
+html body.god-obsidian.god-charcoal-trial #universalMoreTab[aria-expanded="true"]{
+ background:#613640!important;background-image:none!important;border-color:#c07688!important;color:#fff6f8!important;box-shadow:none!important
+}
+html body.god-obsidian.god-charcoal-trial :is(#universalShiftTabs,#managerTabStrip) button:focus-visible,
+html body.god-obsidian.god-charcoal-trial #accountNavButton:focus-visible{outline-color:#ecabb9!important}
+html body.god-obsidian.god-charcoal-trial #liveScheduling>.card,
+html body.god-obsidian.god-charcoal-trial #liveScheduling :is(#managementCommandCenter,#liveManagerSchedule,#mccRequestsPanel,#mccStaffPanel,#mccTimeOffPanel,#mccHousesPanel,#pathwaysBuilder),
+html body.god-obsidian.god-charcoal-trial :is(#godHoursPanel,#godActivityPanel,#accountSwitchPanel .account-inner){
+ background:#303033!important;background-image:none!important;border-color:#65525a!important;box-shadow:none!important
+}
+html body.god-obsidian.god-charcoal-trial #liveScheduling #pathwaysWeeklyViewer{
+ background:#2c2c31!important;background-image:none!important;border-color:#64535a!important;box-shadow:none!important
+}
+html body.god-obsidian.god-charcoal-trial #pathwaysWeeklyViewer :is(.pwv-day,.pwv-shifts){
+ background:#333338!important;background-image:none!important;border-color:#56525a!important;box-shadow:none!important
+}
+html body.god-obsidian.god-charcoal-trial #pathwaysWeeklyViewer .pwv-day-title{
+ background:#40353b!important;background-image:none!important;border-color:#735863!important;box-shadow:none!important
+}
 
 </style>
 </body></html>
