@@ -1535,10 +1535,56 @@ async function lsLoadOpenShifts(){
  if(!b.data?.length)mine.append(lsEl('p','You have not requested any shifts yet.','live-muted'));
  for(const r of b.data||[]){const card=lsEl('div',undefined,'request-item');card.append(lsEl('strong',reqLabel(r)));card.append(lsEl('small','Status: '+r.status));if(r.status==='Pending')card.append(reqButton('Cancel request',async()=>{if(!confirm('Cancel your pending request?'))return;const {error}=await client.rpc('cancel_open_shift_request',{p_request_id:r.id});if(error)throw error;await lsLoadOpenShifts();},true));mine.append(card);}
 }
+// Manager request cards use the same authenticated reads as the live schedule.
+let reqLoadVersion=0;
+function reqWindow(r){
+ const start=new Date(r.starts_at??r.start_time??r.shift_starts_at??NaN);
+ const end=new Date(r.ends_at??r.end_time??r.shift_ends_at??NaN);
+ return start<end?{start,end}:null;
+}
+function reqReadOverlap(window,shift,home){
+ return Number(shift.home_id)===home&&shift.employee_id!=null&&
+   new Date(shift.starts_at)<window.end&&new Date(shift.ends_at)>window.start;
+}
+async function reqReadRoster(home,window,isCurrent){
+ const shifts=[];const size=500;
+ for(let offset=0;;offset+=size){
+  if(!isCurrent())return null;
+  const {data,error}=await client.from('Shifts')
+   .select('id,home_id,employee_id,starts_at,ends_at')
+   .eq('home_id',home).not('employee_id','is',null)
+   .lt('starts_at',window.end.toISOString()).gt('ends_at',window.start.toISOString())
+   .order('id').range(offset,offset+size-1);
+  if(error)throw error;
+  const page=data||[];shifts.push(...page.filter(s=>reqReadOverlap(window,s,home)));
+  if(page.length<size)break;
+ }
+ const people=new Map();const ids=[...new Set(shifts.map(s=>s.employee_id))];
+ for(let i=0;i<ids.length;i+=100){
+  if(!isCurrent())return null;
+  const {data,error}=await client.from('Employees').select('id,full_name').in('id',ids.slice(i,i+100));
+  if(error)throw error;
+  for(const p of data||[])if(p.full_name)people.set(String(p.id),p.full_name);
+ }
+ return {shifts,people};
+}
+function reqShowRoster(out,roster){
+ const {shifts,people}=roster;
+ if(!shifts.length){out.textContent='Already on this shift: No one assigned';return;}
+ const sorted=[...shifts].sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
+ const entries=sorted.map(s=>{
+  const name=people.get(String(s.employee_id))||'Assigned staff (name unavailable)';
+  return name+' ('+lsTime(new Date(s.starts_at))+' – '+lsTime(new Date(s.ends_at))+')';
+ });
+ out.replaceChildren(lsEl('b','Already on this shift: '),document.createTextNode([...new Set(entries)].join(' · ')));
+}
 async function lsLoadManagerRequests(){
  const home=Number(lsHome.value);if(!lsAllowed.includes(home))return;
+ const version=++reqLoadVersion,session=lsSession;
+ const isCurrent=()=>version===reqLoadVersion&&session===lsSession&&Number(lsHome.value)===home&&lsAllowed.includes(home);
  const out=document.getElementById('managerRequestList'),count=document.getElementById('managerRequestCount');out.replaceChildren(lsEl('p','Checking pending requests…','live-muted'));
  const {data,error}=await client.rpc('manager_open_shift_requests',{p_home_id:home});
+ if(!isCurrent())return;
  if(error){count.textContent='—';out.replaceChildren(lsEl('p','Could not load requests: '+error.message,'live-error'));return;}
  const actionable=(data||[]).filter(r=>{
   const status=String(r.status??'pending').toLowerCase();
@@ -1551,8 +1597,28 @@ async function lsLoadManagerRequests(){
  });
  count.textContent=String(actionable.length);out.replaceChildren();
  if(!actionable.length){out.append(lsEl('p','No pending requests for upcoming shifts.','live-muted'));return;}
+ const windows=new Map();
  for(const r of actionable){const card=lsEl('div',undefined,'request-item');card.append(lsEl('strong',r.employee_name));card.append(lsEl('div',reqLabel(r)));card.append(lsEl('small','Submitted '+new Date(r.created_at).toLocaleString()));
+  const window=reqWindow(r),rosterLine=lsEl('div',window?'Already on this shift: Checking…':'Already on this shift: Schedule unavailable');
+  card.append(rosterLine);
+  if(window){
+   const key=window.start.getTime()+':'+window.end.getTime();
+   if(!windows.has(key))windows.set(key,{window,lines:[]});
+   windows.get(key).lines.push(rosterLine);
+  }
   for(const [label,approve] of [['Approve',true],['Deny',false]])card.append(reqButton(label,async()=>{if(!confirm((approve?'Approve':'Deny')+' request from '+r.employee_name+'?'))return;const {error}=await client.rpc('decide_open_shift_request',{p_request_id:r.id,p_approve:approve});if(error)throw error;card.remove();await Promise.all([lsLoadManagerRequests(),lsLoadManager(),lsLoadMine(),lsLoadOpenShifts()]);},!approve));out.append(card);}
+ const queue=[...windows.values()];
+ await Promise.all(Array.from({length:Math.min(queue.length,4)},async()=>{
+  while(queue.length&&isCurrent()){
+   const {window,lines}=queue.shift();
+   try{
+    const roster=await reqReadRoster(home,window,isCurrent);
+    if(roster&&isCurrent())for(const line of lines)reqShowRoster(line,roster);
+   }catch(e){
+    if(isCurrent())for(const line of lines)line.textContent='Already on this shift: Could not load. Use Refresh requests to try again.';
+   }
+  }
+ }));
 }
 document.getElementById('openShiftRefresh').onclick=lsLoadOpenShifts;
 document.getElementById('managerRequestsRefresh').onclick=lsLoadManagerRequests;
