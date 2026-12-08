@@ -1532,6 +1532,12 @@ document.getElementById('liveMyRefresh').onclick=lsLoadMine;
 const reqHomeNames=LS_HOMES; // Shared live house directory, including newly created houses.
 function reqLabel(r){const a=new Date(r.starts_at),b=new Date(r.ends_at);return (reqHomeNames[Number(r.home_id)]||('House '+r.home_id))+' · '+a.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})+' · '+lsTime(a)+' – '+lsTime(b);}
 function reqButton(label,handler,secondary=false){const b=lsEl('button',label,'btn '+(secondary?'secondary':'')+' small');b.type='button';b.onclick=async()=>{b.disabled=true;try{await handler();}catch(e){alert(e.message||String(e));}finally{b.disabled=false;}};return b;}
+async function lsDispatchPickupAlert(shiftId){
+ try{
+  const {error}=await client.functions.invoke('notify-shift-request',{body:{shift_id:shiftId}});
+  if(error)console.warn('Pickup alert could not be sent.');
+ }catch{console.warn('Pickup alert could not be sent.');}
+}
 async function lsLoadOpenShifts(){
  const openings=document.getElementById('openShiftList'),mine=document.getElementById('myOpenRequests');
  openings.replaceChildren(lsEl('p','Loading openings…','live-muted'));mine.replaceChildren();
@@ -1539,7 +1545,7 @@ async function lsLoadOpenShifts(){
  if(a.error||b.error){openings.replaceChildren(lsEl('p','Requests not ready: '+(a.error||b.error).message,'live-error'));return;}
  openings.replaceChildren();mine.replaceChildren();
  if(!a.data?.length)openings.append(lsEl('p','No vacant upcoming shifts at the moment.','live-muted'));
- for(const r of a.data||[]){const card=lsEl('div',undefined,'request-item');card.append(lsEl('strong',reqLabel(r)));if(r.my_request_id){card.append(lsEl('small','Your request is pending'));}else{card.append(reqButton('Request this shift',async()=>{if(!confirm('Request this open shift?'))return;const {error}=await client.rpc('request_open_shift',{p_shift_id:r.id});if(error)throw error;await lsLoadOpenShifts();}));}openings.append(card);}
+ for(const r of a.data||[]){const card=lsEl('div',undefined,'request-item');card.append(lsEl('strong',reqLabel(r)));if(r.my_request_id){card.append(lsEl('small','Your request is pending'));}else{card.append(reqButton('Request this shift',async()=>{if(!confirm('Request this open shift?'))return;const {error}=await client.rpc('request_open_shift',{p_shift_id:r.id});if(error)throw error;void lsDispatchPickupAlert(r.id);await lsLoadOpenShifts();}));}openings.append(card);}
  if(!b.data?.length)mine.append(lsEl('p','You have not requested any shifts yet.','live-muted'));
  for(const r of b.data||[]){const card=lsEl('div',undefined,'request-item');card.append(lsEl('strong',reqLabel(r)));card.append(lsEl('small','Status: '+r.status));if(r.status==='Pending')card.append(reqButton('Cancel request',async()=>{if(!confirm('Cancel your pending request?'))return;const {error}=await client.rpc('cancel_open_shift_request',{p_request_id:r.id});if(error)throw error;await lsLoadOpenShifts();},true));mine.append(card);}
 }
