@@ -1254,6 +1254,14 @@ pbCopy.hidden=true;
 let pbAssignments={},pbLoadedHome=null,pbDirty=false;
 function pbMessage(message,bad=false){pbStatus.textContent=message;pbStatus.classList.toggle('live-error',bad);}
 function pbSlotKey(template,day,slot){return template.id+'|'+day+'|'+slot;}
+function pbTemplateSlots(template,day,home){
+ const count=Math.max(0,Number(template.available_slots)||0);
+ const at=(value,hour)=>new RegExp('^'+hour+':00(?::00(?:\\.0+)?)?$').test(String(value));
+ const isPathwaysDay=String(LS_HOMES[home]||'').trim().toLowerCase()==='pathways'
+  &&String(template.shift_label||'').trim().toLowerCase()==='day'
+  &&at(template.start_time,'08')&&at(template.end_time,'16');
+ return isPathwaysDay&&day<5?Math.min(count,3):count;
+}
 function pbFriendlyTime(value){
  const bits=String(value||'').split(':');const hour=Number(bits[0]),minute=Number(bits[1]||0);
  return (hour%12||12)+(minute?':'+String(minute).padStart(2,'0'):'')+(hour<12?' AM':' PM');
@@ -1268,7 +1276,7 @@ function pbDraw(){
   const heading=lsEl('div',undefined,'pb-day-header');
   heading.append(lsEl('h4',dayNames[day]));section.append(heading);
   for(const template of lsTemplates){
-   const count=Math.max(0,Number(template.available_slots)||0);if(!count)continue;
+   const count=pbTemplateSlots(template,day,Number(lsHome.value));if(!count)continue;
    const line=lsEl('div',undefined,'pb-shift');
    line.append(lsEl('strong',template.shift_label+' · '+pbFriendlyTime(template.start_time)+' – '+pbFriendlyTime(template.end_time)+' · '+count+' required'));
    const grid=lsEl('div',undefined,'pb-grid');
@@ -1310,7 +1318,7 @@ async function pbSaveDraft(){
 async function pbPublishWeek(){
  const home=Number(lsHome.value),week=lsDate(lsWeek);
  if(pbLoadedHome!==home){pbMessage('Load the roster first.',true);return;}
- const slots=lsTemplates.reduce((n,t)=>n+Math.max(0,Number(t.available_slots)||0),0)*7;
+ const slots=Array.from({length:7},(_,day)=>lsTemplates.reduce((n,t)=>n+pbTemplateSlots(t,day,home),0)).reduce((a,b)=>a+b,0);
  const choice=confirm('BUILD WEEKLY SCHEDULE\n\n'+LS_HOMES[home]+' · '+lsNice(lsWeek)+' – '+lsNice(lsDay(lsWeek,6))+
  '\n\nKEEP EXISTING SHIFTS and add only missing positions (up to '+slots+' total slots)?\n\nExisting assignments will NOT be replaced. Cancel to leave everything unchanged.');
  if(!choice)return;
