@@ -4111,5 +4111,8 @@ html body.god-obsidian.god-charcoal-trial #managementCommandCenter>.mcc-note:las
  html body.god-obsidian.god-charcoal-trial #managementCommandCenter .glass-staff-grid{grid-template-columns:minmax(0,1fr)}
 }
 
+/* Keep the God Mode Overview focused on staffing. Other views keep these sections. */
+body.god-obsidian.god-charcoal-trial:has(#universalOverviewTab[aria-selected="true"]:not([hidden]))
+ :is(#emergencyPushHub,#staffExtraArea,#liveMySchedule){display:none!important}
 </style>
 </body></html>
