@@ -739,7 +739,7 @@ function createAccountDraft(event){event.preventDefault();const id=document.getE
 <section class="card" hidden="" id="pathwaysBuilder" style="padding:16px;margin:18px 0;border:1px solid #2c527f">
 <div class="builder-heading"><h3 id="weeklyBuilderTitle" style="margin:0">Pathways · Master Roster</h3><button id="weeklyBuilderCollapse" class="btn secondary" type="button" aria-expanded="false" aria-controls="pathwaysBuilderSlots">Show Master Roster ▾</button></div>
 <p class="live-muted">Permanent Monday–Sunday staffing blueprint for this home. Save it once, then build any selected week. Empty positions become OPEN shifts. Existing shifts are always preserved.</p>
-<div class="live-controls"><strong id="pathwaysWeekName"></strong><button class="btn secondary" id="pathwaysBuilderReload" type="button">Reload roster</button><button class="btn secondary" id="pathwaysBuilderCopy" type="button" hidden>Copy previous week</button><button class="btn secondary" id="pathwaysBuilderSave" type="button">Save Master Roster</button><button class="btn" id="pathwaysBuilderPublish" type="button">Build Weekly Schedule</button></div>
+<div class="live-controls"><strong id="pathwaysWeekName"></strong><button class="btn secondary" id="pathwaysBuilderReload" type="button">Reload roster</button><button class="btn secondary" id="pathwaysBuilderCopy" type="button" hidden>Copy previous week</button><button class="btn secondary" id="pathwaysBuilderSave" type="button">Save Master Roster</button><button class="btn" id="pathwaysBuilderPublish" type="button">Preview &amp; Build</button></div>
 <p class="live-muted" id="pathwaysBuilderStatus" role="status"></p><div id="pathwaysBuilderSlots"></div>
 </section>
 <div class="card" hidden="" id="liveShiftPanel" style="padding:16px;margin-top:18px"><h3 id="liveShiftPanelTitle">Add shift</h3><form id="liveShiftForm" novalidate><div id="liveShiftFeedback" role="status" aria-live="polite" style="display:none;margin:0 0 14px;padding:12px 14px;border:1px solid #86bfff;border-radius:12px;background:#0a2c54;color:#fff;font-weight:700"></div><div class="live-form-grid"><div><label for="liveShiftDate">Date</label><input class="field" id="liveShiftDate" required="" type="date"/></div><div><label for="liveShiftEndDate">Through date (optional)</label><input class="field" id="liveShiftEndDate" type="date"/></div><div><label for="liveShiftTemplate">Standard slot (optional)</label><select class="field" id="liveShiftTemplate"></select></div><div><label for="liveShiftStart">Start time</label><input class="field" id="liveShiftStart" required="" type="time"/></div><div><label for="liveShiftEnd">End time</label><input class="field" id="liveShiftEnd" required="" type="time"/></div><div><label for="liveShiftEmployee">Assigned employee</label><select class="field" id="liveShiftEmployee"></select></div></div><div id="hubTrainingNoteBox" hidden style="margin:12px 0"><label for="hubTrainingNote">📍 Training location / additional notes</label><textarea class="field" id="hubTrainingNote" rows="3" maxlength="1000" placeholder="Example: Main office, Room 2. Bring CPR card." style="width:100%;min-height:82px"></textarea></div><div id="liveShiftRepeatOptions" style="margin:12px 0"><strong>Days to schedule</strong><div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px"><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="0" checked/> Mon</label><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="1" checked/> Tue</label><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="2" checked/> Wed</label><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="3" checked/> Thu</label><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="4" checked/> Fri</label><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="5" checked/> Sat</label><label style="display:flex;align-items:center;gap:5px"><input type="checkbox" class="liveShiftDay" value="6" checked/> Sun</label></div><p class="live-muted">Choose a date range and the weekdays to include. For five consecutive weekdays, select Monday–Friday. Existing shifts are never overwritten.</p></div><p class="live-muted">Leave employee as Vacant for an open slot. An end time earlier than the start time ends the following day.</p><div class="live-controls"><button class="btn" id="liveShiftSave" type="submit">Save shift</button><button class="btn danger" hidden="" id="liveShiftDelete" type="button">Delete shift</button><button class="btn secondary" id="liveShiftCancel" type="button">Cancel</button></div></form></div>
@@ -1315,22 +1315,187 @@ async function pbSaveDraft(){
  if(error){pbMessage('Save failed: '+error.message,true);return false;}
  pbDirty=false;pbMessage('Master Roster saved for '+LS_HOMES[home]+'.');return true;
 }
+// Review first; only pbPublishWeek below can save a draft or build live shifts.
+const pbPreviewFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function pbPreviewParts(value){
+ const date=new Date(value);if(!Number.isFinite(date.getTime()))return null;
+ const p=Object.fromEntries(pbPreviewFormatter.formatToParts(date).map(({type,value})=>[type,value]));
+ return [p.year+'-'+p.month+'-'+p.day,p.hour+':'+p.minute+':'+p.second];
+}
+function pbPreviewClock(value){
+ const match=/^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.0+)?)?$/.exec(String(value));
+ return match?match[1].padStart(2,'0')+':'+match[2]+':'+(match[3]||'00'):'';
+}
+function pbPreviewRole(value){
+ const role=String(value||'').toLowerCase().trim().replace(/\s+/g,' ');
+ return role==='community living instructor lead'?'CLI Lead':role==='cook'?'Cook':null;
+}
+function pbPreviewDay(week,day){
+ const date=new Date(week+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+day);return date.toISOString().slice(0,10);
+}
+function pbPreviewModel(home,week,templates,assignments,shifts,employees){
+ const isPathways=String(LS_HOMES[home]||'').trim().toLowerCase()==='pathways';
+ const byId=new Map(employees.map(e=>[String(e.id),e]));
+ const byWindow=new Map();
+ for(const s of shifts){
+  const from=pbPreviewParts(s.starts_at),to=pbPreviewParts(s.ends_at);
+  if(!from||!to)continue;
+  const key=[...from,...to].join('|');
+  if(!byWindow.has(key))byWindow.set(key,[]);
+  byWindow.get(key).push(s.employee_id==null?null:String(s.employee_id));
+ }
+ const staffGaps=[],extraOpen=[],kept=[],days=[];
+ const seenAssignments=new Set();
+ function reportKept(label,date,id,planned){
+  if(planned.has(id))return;
+  const key=label+'|'+date+'|'+id;
+  if(seenAssignments.has(key))return;
+  seenAssignments.add(key);
+  kept.push(label+' · '+(byId.get(id)?.full_name||'An assigned employee')+' is on the published schedule but not in this roster block. Their assignment stays.');
+ }
+ for(let day=0;day<7;day++){
+  const date=pbPreviewDay(week,day);
+  const rolesWithTemplates=new Set();
+  const plannedByWindow=new Map([...byWindow.entries()].map(([key,ids])=>[key,ids.slice()]));
+  for(const t of templates){
+   const start=pbPreviewClock(t.start_time),end=pbPreviewClock(t.end_time);
+   if(!start||!end)throw Error('A staffing template has an invalid time.');
+   const key=[date,start,end<=start?pbPreviewDay(week,day+1):date,end].join('|');
+   const published=byWindow.get(key)||[], sim=plannedByWindow.get(key)||[];
+   if(!plannedByWindow.has(key))plannedByWindow.set(key,sim);
+   const label=date+' · '+t.shift_label+' '+pbFriendlyTime(start)+'–'+pbFriendlyTime(end);
+   const kind=String(t.shift_label||'').trim().toLowerCase();
+   const pathwayDay=isPathways&&start==='08:00:00'&&end==='16:00:00';
+   const special=pathwayDay?(kind==='community lead'?'CLI Lead':kind==='cook'?'Cook':null):null;
+   const isRegular=pathwayDay&&kind==='day';
+   const roleOf=id=>id==null?null:pbPreviewRole(byId.get(id)?.job_title);
+   const belongs=id=>special?roleOf(id)===special:isRegular?!roleOf(id):true;
+   const scheduled=published.filter(belongs);
+   const target=pbTemplateSlots(t,day,home);
+   if(!target)continue;
+   if(special)rolesWithTemplates.add(special);
+   const plannedIds=new Set();
+   for(let slot=1;slot<=target;slot++){
+    const value=assignments[pbSlotKey(t,day,slot)];
+    if(value==null||value==='')continue;
+    const id=String(value);
+    if(!byId.has(id))staffGaps.push(label+' · Cannot verify the employee in roster slot '+slot+'.');
+    else if(special&&roleOf(id)!==special)staffGaps.push(label+' · Roster slot '+slot+' is assigned to someone without the '+special+' role.');
+    else if(isRegular&&!belongs(id))staffGaps.push(label+' · Roster slot '+slot+' lists a '+roleOf(id)+' in a regular Day position. Use the separate role’s template.');
+    else plannedIds.add(id);
+   }
+   for(const id of new Set(scheduled.filter(Boolean)))reportKept(label,date,id,plannedIds);
+   const vacancies=scheduled.filter(id=>id===null).length;
+   const existingExtra=Math.min(vacancies,Math.max(0,scheduled.length-target));
+   if(existingExtra)extraOpen.push(label+' · '+existingExtra+' existing opening'+(existingExtra===1?'':'s')+' above the template target. Build leaves existing shifts in place.');
+   let added=0,addedOpen=0;
+   for(let slot=sim.filter(belongs).length+1;slot<=target;slot++){
+    const value=assignments[pbSlotKey(t,day,slot)];
+    const id=value==null||value===''?null:String(value);
+    if(special&&(!id||roleOf(id)!==special))continue;
+    if(id&&!byId.has(id))continue;
+    sim.push(id);added++;
+    if(id===null)addedOpen++;
+   }
+   if(special){
+    if(!plannedIds.size)staffGaps.push(label+' · '+special+' missing from the Master Roster.'+(scheduled.length?' An existing assignment covers it this week.':' No matching assignment is on this week’s schedule.'));
+    else if(!scheduled.length&&!added)staffGaps.push(label+' · '+special+' is in the Master Roster but no matching addition could be identified.');
+    else if(scheduled.length+added<target)staffGaps.push(label+' · The published schedule and roster would leave '+(target-scheduled.length-added)+' '+special+' position(s) unfilled.');
+   }
+   if(added)days.push(label+' · '+added+' missing position'+(added===1?'':'s')+' to add'+(addedOpen?' · '+addedOpen+' would be open':'')+'.');
+  }
+  if(isPathways&&day<5){
+   for(const role of ['CLI Lead','Cook'])if(!rolesWithTemplates.has(role))staffGaps.push(date+' · No separate 8 AM–4 PM '+role+' template. The build won’t create that role’s shift without a template.');
+  }
+ }
+ return {staffGaps,extraOpen,kept,days};
+}
+function pbPreviewKey(object){return JSON.stringify(Object.entries(object||{}).sort(([a],[b])=>a.localeCompare(b)));}
+function pbPreviewContext(){
+ return {home:Number(lsHome.value),week:lsDate(lsWeek),session:lsSession,draft:pbDirty,key:pbPreviewKey(pbAssignments),assignments:{...pbAssignments}};
+}
+function pbPreviewStill(ctx){
+ const a=pbPreviewContext();
+ return !pbBox.hidden&&lsAllowed.includes(ctx.home)&&pbLoadedHome===ctx.home&&a.home===ctx.home&&a.week===ctx.week&&a.session===ctx.session&&a.draft===ctx.draft&&a.key===ctx.key;
+}
+async function pbPreviewSnapshot(ctx){
+ const {home,week}=ctx;
+ const [shifts,templates,roster]=await Promise.all([
+  client.from('Shifts').select('id,employee_id,starts_at,ends_at').eq('home_id',home).gte('starts_at',pbPreviewDay(week,-1)+'T00:00:00Z').lt('starts_at',pbPreviewDay(week,8)+'T00:00:00Z').order('id').limit(500),
+  client.from('shift_templates').select('id,shift_label,start_time,end_time,available_slots').eq('home_id',home).order('id'),
+  client.rpc('hub_master_roster_get',{p_home_id:home})
+ ]);
+ for(const result of [shifts,templates,roster])if(result.error)throw result.error;
+ if(!pbPreviewStill(ctx))throw Error('The selected home, week, or roster changed. Open the preview again.');
+ if(shifts.data.length>=500)throw Error('The preview exceeded its shift limit. No changes made.');
+ if(!templates.data.length)throw Error('No staffing templates found for this home.');
+ const serverKey=pbPreviewKey(roster.data);
+ if(!ctx.draft&&ctx.key!==serverKey)throw Error('The saved roster changed. Reload the Master Roster before building.');
+ const employeeIds=[...new Set([
+  ...shifts.data.map(s=>s.employee_id),...Object.values(ctx.assignments)
+ ].map(Number).filter(id=>Number.isSafeInteger(id)&&id>0))];
+ const employees=[];
+ for(let i=0;i<employeeIds.length;i+=100){
+  const {data,error}=await client.from('Employees').select('id,full_name,job_title').in('id',employeeIds.slice(i,i+100));
+  if(error)throw error;
+  employees.push(...data);
+ }
+ if(!pbPreviewStill(ctx))throw Error('The selected home, week, or roster changed. Open the preview again.');
+ const summary=pbPreviewModel(home,week,templates.data,ctx.assignments,shifts.data,employees);
+ return {summary,fingerprint:JSON.stringify({
+  shifts:shifts.data.map(({id,employee_id,starts_at,ends_at})=>[id,employee_id,starts_at,ends_at]),
+  templates:templates.data,serverKey,summary
+ })};
+}
+function pbPreviewDialog(ctx,summary){
+ return new Promise(resolve=>{
+  const dlg=lsEl('dialog');dlg.className='card';dlg.setAttribute('aria-labelledby','pbPreviewTitle');
+  dlg.style.cssText='width:min(700px,calc(100% - 24px));max-height:85vh;overflow:auto;margin:auto;padding:20px;color:inherit;background:#171a20;border:1px solid #5f6473;border-radius:14px;box-shadow:0 20px 60px #000a';
+  const title=lsEl('h3','Review weekly schedule');title.id='pbPreviewTitle';
+  dlg.append(title,lsEl('p',LS_HOMES[ctx.home]+' · '+ctx.week+' to '+pbPreviewDay(ctx.week,6)+' · Central time'));
+  dlg.append(lsEl('p','Nothing has been saved or published. Build only adds missing shifts and never replaces existing assignments. This check flags roster differences, not exact results.'));
+  if(ctx.draft)dlg.append(lsEl('p','This preview includes unsaved roster edits. Choosing Build will save those edits before building.'));
+  const sections=[
+   ['Check staffing',summary.staffGaps],['Extra openings already posted',summary.extraOpen],
+   ['Existing assignments that will stay',summary.kept],['Positions the build may add',summary.days]
+  ];
+  if(sections.every(([,items])=>!items.length))dlg.append(lsEl('p','No roster differences flagged for the standard shift times.'));
+  for(const [title,items] of sections){
+   if(!items.length)continue;
+   const details=lsEl('details');details.open=true;
+   details.append(lsEl('summary',title+' ('+items.length+')'));
+   const list=lsEl('ul');for(const item of items)list.append(lsEl('li',item));
+   details.append(list);dlg.append(details);
+  }
+  const actions=lsEl('div',undefined,'live-controls');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:16px';
+  const cancel=lsEl('button','Cancel','btn secondary'),build=lsEl('button','Build Weekly Schedule','btn');cancel.type=build.type='button';
+  cancel.onclick=()=>dlg.close('cancel');build.onclick=()=>dlg.close('build');
+  dlg.onclose=()=>{const approved=dlg.returnValue==='build';dlg.remove();resolve(approved);};
+  actions.append(cancel,build);dlg.append(actions);document.body.append(dlg);
+  try{dlg.showModal();cancel.focus();}catch(e){dlg.remove();resolve(false);pbMessage('This browser could not show the review. No changes made.',true);}
+ });
+}
 async function pbPublishWeek(){
- const home=Number(lsHome.value),week=lsDate(lsWeek);
- if(pbLoadedHome!==home){pbMessage('Load the roster first.',true);return;}
- const slots=Array.from({length:7},(_,day)=>lsTemplates.reduce((n,t)=>n+pbTemplateSlots(t,day,home),0)).reduce((a,b)=>a+b,0);
- const choice=confirm('BUILD WEEKLY SCHEDULE\n\n'+LS_HOMES[home]+' · '+lsNice(lsWeek)+' – '+lsNice(lsDay(lsWeek,6))+
- '\n\nKEEP EXISTING SHIFTS and add only missing positions (up to '+slots+' total slots)?\n\nExisting assignments will NOT be replaced. Cancel to leave everything unchanged.');
- if(!choice)return;
- pbPublish.disabled=true;pbMessage('Checking existing shifts and building missing positions…');
+ const ctx=pbPreviewContext(),{home,week}=ctx;
+ if(!pbPreviewStill(ctx)){pbMessage('Load the roster first.',true);return;}
+ pbPublish.disabled=true;pbMessage('Checking the selected week…');
  try{
-  if(pbDirty){const saved=await pbSaveDraft();if(!saved)throw new Error('Save the Master Roster before publishing.');}
+  const before=await pbPreviewSnapshot(ctx);
+  if(!await pbPreviewDialog(ctx,before.summary)){pbMessage('Preview closed. Nothing was saved or built.');return;}
+  const current=await pbPreviewSnapshot(ctx);
+  if(current.fingerprint!==before.fingerprint)throw Error('The schedule or roster changed after the preview. Review it again before building.');
+  pbMessage('Building missing positions…');
+  if(ctx.draft){const saved=await pbSaveDraft();if(!saved)throw Error('Save the Master Roster before publishing.');}
+  if(Number(lsHome.value)!==home||lsDate(lsWeek)!==week||!lsAllowed.includes(home)||lsSession!==ctx.session||pbLoadedHome!==home||pbPreviewKey(pbAssignments)!==ctx.key){
+   throw Error('The home, week, or roster changed. No weekly shifts were built.');
+  }
   const {data,error}=await client.rpc('hub_master_roster_build',{p_home_id:home,p_week:week});
   if(error)throw error;
-  pbMessage('Built '+Number(data||0)+' missing '+LS_HOMES[home]+' shifts. Existing shifts preserved.');
-  await lsLoadManager();
-  pbMessage('Built '+Number(data||0)+' missing '+LS_HOMES[home]+' shifts. Existing shifts preserved.');
- }catch(err){pbMessage('Build stopped safely: '+err.message,true);}
+  const done='Built '+Number(data||0)+' missing '+LS_HOMES[home]+' shifts. Existing shifts preserved.';
+  pbMessage(done);
+  try{await lsLoadManager();}catch(e){pbMessage(done+' Refresh the schedule to load the latest shifts.',true);return;}
+  pbMessage(done);
+ }catch(err){pbMessage('Build stopped: '+err.message,true);}
  finally{pbPublish.disabled=false;}
 }
 document.getElementById('pathwaysBuilderReload').onclick=pbLoad;
@@ -3180,6 +3345,7 @@ async function refresh(){
  }
  manager.hidden=!isManager;
  $('shiftPreferencePanel').hidden=false;
+ window.dispatchEvent(new CustomEvent('hub-push-staff-state',{detail:!isManager}));
  if(preferencesLoadedFor!==currentUser.id){await loadPreferences();preferencesLoadedFor=currentUser.id;}
 
 }
@@ -3215,12 +3381,14 @@ $('pushEnable').addEventListener('click',async()=>{
   const json=subscription.toJSON();
   const {error}=await client().from(SUBSCRIPTION_TABLE).upsert({user_id:currentUser.id,endpoint:subscription.endpoint,p256dh:json.keys?.p256dh,auth_key:json.keys?.auth,updated_at:new Date().toISOString()},{onConflict:'endpoint'});
   if(error)throw error;
+  window.dispatchEvent(new CustomEvent('hub-push-setup-state',{detail:true}));
   msg('Notifications enabled on this device. 🎉');
  }catch(e){msg('Could not enable notifications: '+e.message)}finally{$('pushEnable').disabled=false;}
 });
 $('pushDisable').addEventListener('click',async()=>{
  try{const reg=await navigator.serviceWorker.getRegistration('./');const sub=await reg?.pushManager.getSubscription();
   if(sub){const {error}=await client().from(SUBSCRIPTION_TABLE).delete().eq('endpoint',sub.endpoint);if(error)throw error;await sub.unsubscribe();}
+  window.dispatchEvent(new CustomEvent('hub-push-setup-state',{detail:false}));
   msg('Notifications turned off on this device.');
  }catch(e){msg('Could not turn off notifications: '+e.message)}
 });
@@ -3724,6 +3892,57 @@ body.shift-alerts-view #standaloneShiftAlerts{display:block!important}
 #universalShiftTabs button{white-space:nowrap;flex:0 0 auto}
 @media(max-width:550px){#standaloneShiftAlerts .shift-alerts-card{padding:15px}#universalShiftTabs{gap:6px}#universalShiftTabs button{padding:11px 10px;font-size:12px}}
 </style>
+<style id="staffPushOptInHintStyles">
+#staffPushOptInHint[hidden]{display:none!important}
+body.shift-alerts-view #staffPushOptInHint{display:none!important}
+#staffPushOptInHint{box-sizing:border-box;max-width:1068px;width:calc(100% - 32px);margin:10px auto 0;padding:7px 12px;display:flex;gap:4px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid #507297;border-radius:10px;background:#132b43;color:#e6f0fc;font:500 13px/1.4 system-ui,sans-serif}
+#staffPushOptInHint button{min-height:44px;padding:5px 8px;border:0;border-radius:6px;background:transparent;color:#bde5ff;font:700 13px system-ui,sans-serif;text-decoration:underline;cursor:pointer}
+#staffPushOptInHint button:focus-visible{outline:2px solid #bde5ff}
+</style>
+<aside id="staffPushOptInHint" aria-label="Notification setup hint" hidden>
+  <span><strong>Hint:</strong> <span id="staffPushOptInCopy"></span></span>
+  <button type="button" id="staffPushOptInLink">Open Shift Alerts</button>
+</aside>
+<script id="staffPushOptInHintLogic">
+(()=>{
+ const get=id=>document.getElementById(id);
+ const hint=get('staffPushOptInHint'),copy=get('staffPushOptInCopy'),link=get('staffPushOptInLink');
+ const nav=get('universalShiftTabs'),hub=get('emergencyPushHub'),manager=get('managerTabStrip'),managerPush=get('pushManagerControls'),alerts=get('universalAlertsTab');
+ if(!hint||!nav||!hub||!manager||!managerPush||!alerts)return;
+ nav.after(hint);
+ const appleMobile=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+ const installed=()=>navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches;
+ let knownStaff=false, version=0;
+ const staffView=()=>knownStaff&&!nav.hidden&&!hub.hidden&&manager.hidden&&managerPush.hidden;
+ async function update(){
+  const seq=++version;
+  function show(value){if(seq!==version||!staffView())return;copy.textContent=value;hint.hidden=false;}
+  if(!staffView()){hint.hidden=true;return;}
+  if(appleMobile&&!installed()){show('On iPhone or iPad, add the Hub to your Home Screen, then open it there and enable notifications in Shift Alerts.');return;}
+  if(!('Notification' in window)||!('PushManager' in window)||!('serviceWorker' in navigator)){hint.hidden=true;return;}
+  if(Notification.permission==='denied'){show('Notifications are blocked on this device. Allow them in your device or browser settings, then go to Shift Alerts.');return;}
+  if(Notification.permission==='default'){show('Turn on notifications in Shift Alerts to get urgent coverage and open-shift alerts on this device.');return;}
+  try{
+   const worker=await navigator.serviceWorker.getRegistration('./');
+   const subscription=await worker?.pushManager.getSubscription();
+   if(seq!==version||!staffView())return;
+   if(subscription){hint.hidden=true;return;}
+   show('Finish enabling notifications in Shift Alerts to get alerts on this device.');
+  }catch{if(seq===version)hint.hidden=true;}
+ }
+ link.addEventListener('click',()=>{if(!staffView()||hint.hidden)return;alerts.click();get('shiftAlertsEnable')?.focus();});
+ window.addEventListener('hub-push-staff-state',e=>{knownStaff=e.detail===true;update();});
+ window.addEventListener('hub-push-setup-state',e=>{update();});
+ const watch=new MutationObserver(()=>{
+  if(hub.hidden){knownStaff=false;}
+  update();
+ });
+ for(const el of [nav,hub,manager,managerPush])watch.observe(el,{attributes:true,attributeFilter:['hidden']});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')update();});
+ window.addEventListener('focus',update);
+})();
+</script>
+
 <script id="standaloneShiftAlertsLogic">
 (()=>{
  const nav=document.getElementById('universalShiftTabs');
